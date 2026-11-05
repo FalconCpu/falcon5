@@ -87,3 +87,9 @@ and can be called with arguments.
    Syntax: { expr } or similar (describe your lambda syntax).
 7. Error Handling
    (Describe how errors are reported, e.g., type errors, parse errors.)
+## Debug info
+
+Compile with -g to emit source line markers. The assembler writes an address-to-line map (sm.debug), and the compiler combines it with sm.labels and the sources into a listing, sm.lst (address, function, file:line, source text). Requires an assembler built from the current inutils (older builds truncate sm.debug when several files are assembled).
+
+
+To see the source lines in a disassembly: `f32dis -l asm.lst asm.hex` (source lines appear as comments before the instructions they produced).

@@ -272,7 +272,7 @@ fun computePolyGlotHash(sideToMove:Int, castlingRights:Int) -> Long
     if (castlingRights & 0x8) != 0  # Black queenside
         hash = hash ^ polyGlotRandom[771]
     
-    # Hash en-passant if available (indices 772-779)
+   # Hash en-passant if available (indices 772-779)
    #  if enPassantSquare != -1
    #      val file = enPassantSquare & FILE_MASK
    #      kprintf("Adding en-passant file %d, key=", file)
@@ -283,7 +283,7 @@ fun computePolyGlotHash(sideToMove:Int, castlingRights:Int) -> Long
    #      kprintHex(hash)
    #      kprintf("\n")
     
-    # Hash side to move - only if BLACK (index 780)
+    # Hash side to move 
     if sideToMove = PIECE_WHITE
         hash = hash ^ polyGlotRandom[780]
     
@@ -292,11 +292,18 @@ fun computePolyGlotHash(sideToMove:Int, castlingRights:Int) -> Long
     kprintf("\n")
     return hash
 
+struct BookMove(fromSquare:Int, toSquare:Int, weight:Int)
+
 fun lookupOpeningMove(sideToMove:Int, castlingRights:Int) -> (Int,Int)
    val hash = computePolyGlotHash(sideToMove, castlingRights)
    kprintf("Looking up hash: ")
    kprintHex(hash)
    kprintf("\n")
+   
+   # First pass: count matching moves and calculate total weight
+   val bookMoves = new Array<BookMove>(32)  # Temporary array to store moves
+   var matchCount = 0
+   var totalWeight = 0
    for i in 0..<openings.length
       if openings[i].hash = hash
          val move = openings[i].move
@@ -307,11 +314,42 @@ fun lookupOpeningMove(sideToMove:Int, castlingRights:Int) -> (Int,Int)
          val fromSquare = fromRank * 16 + fromFile
          val toSquare = toRank * 16 + toFile
          val weight = (move lsr 16) & 0xFFFF
-         kprintf(" From ")
+         bookMoves[matchCount] = BookMove(fromSquare, toSquare, weight)
+         kprintf("  Found move: ")
          printSquare(fromSquare)
-         kprintf(" to ")
+         kprintf("-")
          printSquare(toSquare)
          kprintf(" weight=%d\n", weight)
-         return (fromSquare, toSquare)
-   kprintf("No opening move found for this position\n")
-   return (-1, -1)  # No opening move found
+         matchCount += 1
+         totalWeight += weight
+   
+   if matchCount = 0
+      kprintf("No opening move found for this position\n")
+      free(bookMoves)
+      return (-1, -1)
+   
+   kprintf("Found %d opening moves (total weight=%d)\n", matchCount, totalWeight)
+      
+   # Weighted random selection
+   val random = simpleRandom() % totalWeight
+   
+   kprintf("Random selection: %d / %d\n", random, totalWeight)
+   
+   # Find which move was selected
+   var cumulative = 0
+   for i in 0..<matchCount
+      cumulative += bookMoves[i].weight
+      if random < cumulative
+         kprintf("Selected move: ")
+         printSquare(bookMoves[i].fromSquare)
+         kprintf("-")
+         printSquare(bookMoves[i].toSquare)
+         kprintf("\n")
+         val result = (bookMoves[i].fromSquare, bookMoves[i].toSquare)
+         free(bookMoves)
+         return result
+   
+   # Fallback (shouldn't reach here)
+   val result = (bookMoves[0].fromSquare, bookMoves[0].toSquare)
+   free(bookMoves)
+   return result

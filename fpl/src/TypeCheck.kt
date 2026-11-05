@@ -211,6 +211,10 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
             TctConstant(location, IntValue(value, TypeChar))
         }
 
+        is AstShortLiteral -> {
+            TctConstant(location, IntValue(value, TypeShort))
+        }
+
         is AstStringLiteral -> {
             TctConstant(location, StringValue.create(value))
         }
@@ -256,13 +260,15 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
             if (tctLhs.type==TypeError || tctRhs.type==TypeError)
                 return TctErrorExpr(location, "")
             // Type promotions
-            val lhsType = if (tctLhs.type is TypeChar) TypeInt else tctLhs.type
-            val rhsType = if (tctRhs.type is TypeChar) TypeInt else tctRhs.type
+            val lhsType = if (tctLhs.type is TypeChar || tctLhs.type is TypeShort) TypeInt else tctLhs.type
+            val rhsType = if (tctRhs.type is TypeChar || tctRhs.type is TypeShort) TypeInt else tctRhs.type
 
             if (tctLhs.type is TypeReal || tctRhs.type is TypeReal)
                 return binopRealTypeCheck(location, op, tctLhs, tctRhs)
             if (tctLhs.type is TypeLong || tctRhs.type is TypeLong)
                 return binopLongTypeCheck(location, op, tctLhs, tctRhs)
+            if (tctLhs.type is TypePointer && tctRhs.type is TypeInt)
+                return TctBinaryExpr(location, BinOp.ADD_I, tctLhs, tctRhs, tctLhs.type)
             val match = operatorTable.find{it.tokenKind==op && it.lhsType==lhsType && it.rhsType==rhsType}
             if (match==null)
                 return TctErrorExpr(location, "Invalid operator '${op}' for types '${tctLhs.type}' and '${tctRhs.type}'")
@@ -327,7 +333,11 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
                             return TctErrorExpr(location,"Got ${tctArgs.size} arguments when expecting ${structType.fields.size}")
                         for(i in tctArgs.indices)
                             tctArgs[i].checkType(structType.fields[i].type)
-                        TctMakeStructExpr(location, structType, tctArgs)
+                        if (tctArgs.all {it is TctConstant}) {
+                            val structValue = StructValue.create(structType, tctArgs.map { (it as TctConstant).value })
+                            TctConstant(location, structValue)
+                        } else
+                            TctMakeStructExpr(location, structType, tctArgs)
                     } else
                         TctErrorExpr(location, "Type '${tctFunc.type}' cannot be called like a function")
                 }
@@ -534,6 +544,14 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
                         TctBinaryExpr(location, BinOp.SUB_I, TctConstant(location, IntValue(0, TypeInt)), tcExpr, TypeInt)
                 }
 
+                is TypeShort -> {
+                    if (tcExpr is TctConstant && tcExpr.value is IntValue)
+                        TctConstant(location, IntValue(-tcExpr.value.value, TypeShort))
+                    else
+                        TctBinaryExpr(location, BinOp.SUB_I, TctConstant(location, IntValue(0, TypeInt)), tcExpr, TypeShort)
+                }
+
+
                 else
                     -> TctErrorExpr(location, "Cannot negate type '${tcExpr.type}'")
             }
@@ -619,7 +637,7 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
                 return TctErrorExpr(location, "Cannot compare types '${tcLhs.type}' and '${tcRhs.type}'")
             val aluOp = op.toCompareOp()
             when(tcLhs.type) {
-                TypeInt, TypeChar, TypeBool -> TctIntCompareExpr(location, aluOp, tcLhs, tcRhs)
+                TypeInt, TypeChar, TypeBool, TypeShort -> TctIntCompareExpr(location, aluOp, tcLhs, tcRhs)
                 TypeLong -> TctLongCompareExpr(location, aluOp, tcLhs, tcRhs)
                 TypeString -> TctStringCompareExpr(location, aluOp, tcLhs, tcRhs)
                 TypeReal -> TctRealCompareExpr(location, aluOp, tcLhs, tcRhs)
@@ -687,12 +705,18 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
                 TctAsExpr(location, tctExpr, typeR)
             else if (tctExpr.type is TypeInt && typeR is TypeReal) {
                 TctIntToRealExpr(location, tctExpr)
-            } else if (tctExpr.type is TypeReal && typeR is TypeInt) {
-                TctRealToIntExpr(location, tctExpr)
+            } else if (tctExpr.type is TypeShort && typeR is TypeReal) {
+                TctIntToRealExpr(location, tctExpr)
+            } else if (tctExpr.type is TypeReal && (typeR is TypeInt || typeR is TypeShort)) {
+                TctRealToIntExpr(location, tctExpr, typeR)
             } else if (tctExpr.type is TypeLong && typeR is TypeInt) {
                 TctLongToIntExpr(location, tctExpr)
             } else if (tctExpr.type is TypeInt && typeR is TypeLong) {
                 TctIntToLongExpr(location, tctExpr)
+            } else if (tctExpr.type is TypeInt && typeR is TypeShort) {
+                TctAsExpr(location, tctExpr, typeR)
+            } else if (tctExpr.type is TypeShort && typeR is TypeInt) {
+                TctAsExpr(location, tctExpr, typeR)
             } else if (insideUnsafe) {
                 if (tctExpr is TctConstant && tctExpr.value is IntValue)
                     TctConstant(location, IntValue(tctExpr.value.value, typeR))
@@ -712,7 +736,7 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
                 return TctErrorExpr(location, "")
             if (tctExpr.type !is TypeErrable)
                 return TctErrorExpr(location, "Cannot use 'try' on non-errable type '${tctExpr.type}'")
-            if (enclosingFunc.returnType !is TypeErrable)
+            if (enclosingFunc.returnType !is TypeErrable && enclosingFunc.returnType!=errorEnum)
                 return TctErrorExpr(location, "Function '${enclosingFunc.name}' must have an errable return type to use 'try'")
             val type = tctExpr.type.okType
             TctTryExpr(location, tctExpr, type)
@@ -741,7 +765,9 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
         }
 
         is AstAbortExpr -> {
-            val tcAbortExpr = abortCode.typeCheckRvalue(scope).checkType(TypeInt)
+            val tcAbortExpr = abortCode.typeCheckRvalue(scope)
+            if (tcAbortExpr.type !is TypeInt && tcAbortExpr.type!=errorEnum )
+                return TctErrorExpr(location, "Abort code must be of type Int or Error")
             pathContext = unreachablePathContext
             TctAbortExpr(location, tcAbortExpr)
         }
@@ -802,20 +828,19 @@ private fun binopLongTypeCheck(location: Location, inOp: TokenKind, lhs: TctExpr
 
     val ok : Boolean
     val op : BinOp
-    val type : Type
 
     when(inOp) {
-        TokenKind.PLUS ->  { op = BinOp.ADD_I; ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        TokenKind.MINUS -> { op = BinOp.SUB_I; ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        TokenKind.STAR ->  { op = BinOp.MUL_I; ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        TokenKind.SLASH -> { op = BinOp.DIV_I; ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        TokenKind.LSR ->   { op = BinOp.LSR_I; ok = lhsIsLong && rhsIsInt  ; type = TypeLong }
-        TokenKind.LSL ->   { op = BinOp.LSL_I; ok = lhsIsLong && rhsIsInt  ; type = TypeLong }
-        TokenKind.ASR ->   { op = BinOp.ASR_I; ok = lhsIsLong && rhsIsInt  ; type = TypeLong }
-        TokenKind.AMPERSAND -> {op = BinOp.AND_I; ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        TokenKind.BAR   -> {op = BinOp.OR_I;  ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        TokenKind.CARET -> { op = BinOp.XOR_I; ok = lhsIsLong && rhsIsLong ; type = TypeLong }
-        else -> { ok = false; op = BinOp.ADD_I; type = TypeLong }  // Dummy values to satisfy compiler
+        TokenKind.PLUS ->  { op = BinOp.ADD_I; ok = lhsIsLong && rhsIsLong }
+        TokenKind.MINUS -> { op = BinOp.SUB_I; ok = lhsIsLong && rhsIsLong }
+        TokenKind.STAR ->  { op = BinOp.MUL_I; ok = lhsIsLong && rhsIsLong }
+        TokenKind.SLASH -> { op = BinOp.DIV_I; ok = lhsIsLong && rhsIsLong }
+        TokenKind.LSR ->   { op = BinOp.LSR_I; ok = lhsIsLong && rhsIsInt  }
+        TokenKind.LSL ->   { op = BinOp.LSL_I; ok = lhsIsLong && rhsIsInt  }
+        TokenKind.ASR ->   { op = BinOp.ASR_I; ok = lhsIsLong && rhsIsInt  }
+        TokenKind.AMPERSAND -> {op = BinOp.AND_I; ok = lhsIsLong && rhsIsLong }
+        TokenKind.BAR   -> {op = BinOp.OR_I;  ok = lhsIsLong && rhsIsLong }
+        TokenKind.CARET -> { op = BinOp.XOR_I; ok = lhsIsLong && rhsIsLong }
+        else -> { ok = false; op = BinOp.ADD_I }  // Dummy values to satisfy compiler
     }
 
     return if (ok)
@@ -1009,7 +1034,7 @@ private fun AstStmt.typeCheckStmt(scope: AstBlock) : TctStmt {
             val pathContextIn = pathContext
             val firstTctCondition = condition.typeCheckBoolExpr(scope)
             pathContext = firstTctCondition.trueBranch
-            body.map { it.typeCheckStmt(this) }
+            body.forEach { it.typeCheckStmt(this) }
 
             // Now make a second pass to get the correct pathContext for after the loop
             breakContext = mutableListOf()
@@ -1042,7 +1067,7 @@ private fun AstStmt.typeCheckStmt(scope: AstBlock) : TctStmt {
             breakContext = mutableListOf()
             continueContext = mutableListOf()
             val entryPathContext = pathContext
-            body.map { it.typeCheckStmt(this) }   // dummy pass to get the pathContext for the loop body
+            body.forEach { it.typeCheckStmt(this) }   // dummy pass to get the pathContext for the loop body
             val tctCondition = condition.typeCheckBoolExpr(scope)
             secondTypecheckPass = true
             pathContext = (listOf(entryPathContext, tctCondition.falseBranch)+continueContext).merge()
@@ -1089,7 +1114,7 @@ private fun AstStmt.typeCheckStmt(scope: AstBlock) : TctStmt {
 
             breakContext = mutableListOf()
             continueContext = mutableListOf()
-            body.map { it.typeCheckStmt(this) }
+            body.forEach { it.typeCheckStmt(this) }
 
             secondTypecheckPass = true
             breakContext = mutableListOf()
@@ -1142,6 +1167,7 @@ private fun AstStmt.typeCheckStmt(scope: AstBlock) : TctStmt {
         is AstAssignStmt -> {
             val lhs = lhs.typeCheckLvalue(scope)
             val rhs = rhs.typeCheckRvalue(scope).checkType(lhs.type)
+            pathContext = pathContext.unrefineType(lhs)
             if (rhs.type != lhs.type)
                 pathContext = pathContext.refineType(lhs, rhs.type)
             if (op==TokenKind.PLUSEQ || op==TokenKind.MINUSEQ) {
@@ -1512,7 +1538,15 @@ private fun AstBlock.findFunctionDefinitions(scope:AstBlock) {
                 field.offset = offset
                 if (field.type is TypeStruct)
                     Log.error(field.location, "Nested structs are not supported")
-                offset += (field.type.getSize() + 3) and -4  // align to 4 bytes
+                if (field.type is TypeShort) {
+                    if (offset % 2 != 0)
+                        offset += 1  // align to 2 bytes
+                    offset += 2
+                } else {
+                    if (offset % 4 != 0)
+                        offset += 4 - (offset % 4)  // align to 4 bytes
+                    offset += (field.type.getSize() + 3) and -4  // align to 4 bytes
+                }
             }
 
             val structType = TypeStruct(name, fieldSyms, offset)

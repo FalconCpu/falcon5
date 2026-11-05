@@ -347,6 +347,7 @@ static void assemble_line(Token* line) {
     CASE("D$,i")            { generate_load_immediate(V1, V3); }
     CASE("L$,r[i]")         { add_instr(fmt_i(KIND_LD, V0, V1, V3, V5)); }
     CASE("Sr,r[i]")         { add_instr(fmt_s(KIND_ST, V0, V3, V1, V5)); }
+    CASE("f$")              { add_instr(fmt_s(KIND_ST, 7, V1, 0, 0)); }  // Flush instruction 
     CASE("Br,r,l")          { add_reference(line[5]); add_instr(fmt_s(KIND_BRA, V0, V1, V3, 0)); }
     CASE("Jl")              { add_reference(line[1]); add_instr(fmt_j(KIND_JMP, 0, 0)); }
     CASE("J$[i]")           { add_instr(fmt_i(KIND_JMPR, 0, 0, V1, V3)); }
@@ -371,7 +372,7 @@ static void assemble_line(Token* line) {
     CASE("Yi")              { add_instr(fmt_i(KIND_CFG, 3, 0, 0, V1)); }        // SYSCALL
     CASE("F$,r,r")          { add_instr(fmt_r(KIND_FPU, V0, V1, V3, V5)); }
     CASE("F$,r")            { add_instr(fmt_r(KIND_FPU, V0, V1, V1, V3)); }
-    CASE("#\"i")            { fprintf(debugFile,"%x: %s %d\n", prog_count*4, line[1]->text, V2); }   // line directive  
+    CASE("#\"i")            { fprintf(debugFile,"%x: %s %d\n", org + prog_count*4, line[1]->text, V2); }   // line directive  
     else                    { error("Unrecognized instruction"); for(int k=0; line[k]; k++) printf("%s ", line[k]->text); printf("\n"); }
 }
 
@@ -441,6 +442,7 @@ void initialize_assembler() {
     references_alloc = 1024;
     references_count = 0;
     references = my_malloc(references_alloc * sizeof(Reference));
+    debugFile = fopen("asm.debug","w");
 }
 
 // ================================================
@@ -448,7 +450,6 @@ void initialize_assembler() {
 // ================================================
 
 void assemble_file(string filename) {
-    debugFile = fopen("asm.debug","w");
     open_file(filename);
     Token* line;
     while ((line = read_line()) != 0) {
@@ -510,6 +511,10 @@ static void output_hunk(FILE *fh) {
 
 void output_result(string filename, int format) {
     resolve_references();
+    if (debugFile) {
+        fclose(debugFile);
+        debugFile = 0;
+    }
 
     FILE *fh = fopen(filename, "wb");
     if (fh==0) {

@@ -3,7 +3,7 @@ HWREGS_BASE = 0xE0000000
 HWREGS_SEVEN_SEG = 0x00
 HWREGS_LEDR = 0x04
 HWREGS_UART_TX = 0x10
-HWREGS_SIM_MODE = 0x44
+HWREGS_SIM_MODE = 0x30
 
 SYSVARS_BASE = 0x100
 SYSVARS_HEAP_PTR = 0x00
@@ -363,7 +363,7 @@ jsr /print(String)            # Print " at "
 ld $1, $10
 jsr /printHex(Int)            # Print the return address
 
-ldw $2, $1[HWREGS_SIM_MODE]  # Load simulator mode register
+ldw $2, $7[HWREGS_SIM_MODE]  # Load simulator mode register
 beq $2, 0, .on_hardware      # If in hardware mode then we have nowhere to return to
 
 # On simulator, so do a jump to address 0 to stop the simulator
@@ -384,7 +384,9 @@ xor $1, 0xFFF
 jmp .forever  # Loop forever
 
 dcw 23
-abortMessage: dcb "Abort called with code "
+abortMessage:
+dcb "Abort called with code "
 
 dcw 4
-abortMessage2: dcb " at "
+abortMessage2:
+dcb " at "

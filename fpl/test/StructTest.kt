@@ -231,4 +231,104 @@ class StructTest {
 
         runTest(prog, expected)
     }
+
+    @Test
+    fun fieldAsStruct() {
+        val prog = """
+            extern fun print(i:Int)
+            extern fun print(x:String)
+
+            struct FaceColor(r:Float, g:Float, b:Float)
+
+            # Represents a single triangle face with vertex indices and per-vertex colors
+            class Face
+                var v1:Int      # Index into Object3D's vertex list
+                var v2:Int
+                var v3:Int
+                var color1:FaceColor
+                var color2:FaceColor
+                var color3:FaceColor
+                
+            fun createFace(v1:Int, v2:Int, v3:Int, c1:FaceColor, c2:FaceColor, c3:FaceColor) -> Face
+                val f = new Face()
+                f.v1 = v1
+                f.v2 = v2
+                f.v3 = v3
+                f.color1 = c1
+                f.color2 = c2
+                f.color3 = c3
+                return f
+            end
+                
+            fun printFace(f:Face)
+                print("Vertices: ")
+                print(f.v1)
+                print(", ")
+                print(f.v2)
+                print(", ")
+                print(f.v3)
+                print("\n")
+                print("Colors: ")
+                print("C1(")
+                print(f.color1.r)
+                print(", ")
+                print(f.color1.g)
+                print(", ")
+                print(f.color1.b)
+                print(") ")
+                print("C2(")
+                print(f.color2.r)
+                print(", ")
+                print(f.color2.g)
+                print(", ")
+                print(f.color2.b)
+                print(") ")
+                print("C3(")
+                print(f.color3.r)
+                print(", ")
+                print(f.color3.g)
+                print(", ")
+                print(f.color3.b)
+                print(")\n")
+            end
+                
+            fun main()
+                val f = createFace(0, 1, 2, FaceColor(1.0, 0.0, 0.0), FaceColor(0.0, 1.0, 0.0), FaceColor(0.0, 0.0, 1.0))
+                printFace(f)
+                
+
+
+        """.trimIndent()
+
+        val expected = """
+            Vertices: 0, 1, 2
+            Colors: C1(1, 0, 0) C2(0, 1, 0) C3(0, 0, 1)
+            
+        """.trimIndent()
+
+        runTest(prog, expected)
+    }
+
+
+    @Test
+    fun constStruct() {
+        val prog = """
+            extern fun print(x:String)
+            struct Point(x: Int, y: Int, name:String)
+
+            const a = Point(1, 2, "A")
+                        
+            fun main()
+                print(a.name)
+
+        """.trimIndent()
+
+        val expected = """
+            A
+        """.trimIndent()
+
+        runTest(prog, expected)
+    }
+
+
 }

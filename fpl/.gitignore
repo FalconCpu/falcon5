@@ -10,3 +10,4 @@ out/
 /sim_traace.log
 /sim_uart.log
 /asm.debug
+/asm.lst

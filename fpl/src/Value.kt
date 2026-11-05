@@ -8,6 +8,7 @@ sealed class Value (val type:Type) {
             StringValue.clear()
             ArrayValue.clear()
             ClassValue.allClasses.clear()
+            StructValue.clear()
         }
     }
 }
@@ -16,10 +17,12 @@ class IntValue(val value: Int, type:Type) : Value(type) {
     override fun toString(): String = "IntValue:$value"
 
     override fun emitRef(sb:StringBuilder) {
-        if (type is TypeChar)
-            sb.append("dcb $value\n")
-        else
-            sb.append("dcw $value\n")
+        when (type) {
+            is TypeShort -> sb.append("dch $value\n")
+            is TypeChar -> sb.append("dcb $value\n")
+            is TypeReal -> sb.append("dcw $value\n")
+            else ->  sb.append("dcw $value\n")
+        }
     }
 }
 
@@ -81,7 +84,10 @@ class ArrayValue private constructor (val elements: List<Value>, val index:Int, 
         sb.append("dcw ${elements.size}\n")  // Size of the array
         sb.append("ARRAY$index:\n")
         for (element in elements)
-            element.emitRef(sb)
+            if (element is StructValue)
+                element.emit(sb)
+            else
+                element.emitRef(sb)
         sb.append("\n")
     }
 
@@ -147,6 +153,35 @@ class FunctionValue private constructor(val func:FunctionInstance, type:Type) : 
     }
 }
 
+class StructValue private constructor(klass: TypeStruct, val fields: List<Value>, val index:Int) : Value(klass) {
+    var alreadyEmitted = false
+    override fun toString(): String = "STRUCT$index"
+
+    override fun emitRef(sb: StringBuilder) {
+        sb.append("dcw STRUCT$index\n")
+    }
+
+    fun emit(sb: StringBuilder) {
+        if (alreadyEmitted) return
+        alreadyEmitted = true
+        sb.append("STRUCT$index:\n")
+        for (field in fields)
+            field.emitRef(sb)
+        sb.append("\n")
+    }
+
+    companion object {
+        val allStructs = mutableMapOf<Pair<TypeStruct, List<Value>>, StructValue>()
+
+        fun create(klass: TypeStruct, fields: List<Value>): StructValue =
+            allStructs.getOrPut(Pair(klass, fields)) { StructValue(klass, fields, allStructs.size) }
+
+        fun clear() {
+            allStructs.clear()
+        }
+    }
+}
+
 
 
 fun emitAllValues(sb: StringBuilder) {
@@ -156,4 +191,6 @@ fun emitAllValues(sb: StringBuilder) {
         arr.emit(sb)
     for (cls in ClassValue.allClasses)
         cls.emit(sb)
+    for (struct in StructValue.allStructs.values)
+        struct.emit(sb)
 }

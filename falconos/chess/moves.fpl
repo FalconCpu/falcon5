@@ -84,26 +84,25 @@ fun isKillerMove(from:Int, to:Int, ply:Int) -> Bool
     val moveKey = (from lsl 8) | to
     return killerMoves1[ply] = moveKey or killerMoves2[ply] = moveKey
 
-fun simpleRandom(seed:Int) -> Int
+var randomSeed = 0x12345678
+fun simpleRandom() -> Int
     # Simple LCG random number generator
-    val temp = seed * 1103515245 + 12345
-    return if temp < 0 then -temp else temp
+    # Add frame number to introduce some variability across runs
+    randomSeed = randomSeed * 1103515245 + 12345 + hwregs.frame_number 
+    return if randomSeed < 0 then -randomSeed else randomSeed
+
 
 fun initializeZobrist()
-    var seed = 0x12345678
     # Initialize piece-square zobrist values
     for i in 0..<(128*14)
-        seed = simpleRandom(seed)
-        zobristPieces[i] = seed
+        zobristPieces[i] = simpleRandom()
     
     # Initialize en-passant zobrist values
     for i in 0..<8
-        seed = simpleRandom(seed)
-        zobristEnPassant[i] = seed
+        zobristEnPassant[i] = simpleRandom()
     
     # Initialize side-to-move zobrist value
-    seed = simpleRandom(seed)
-    zobristSideToMove = seed
+    zobristSideToMove = simpleRandom()
     
     kprintf("Zobrist hashing initialized\n")
 

@@ -151,6 +151,7 @@ static struct Token predefined_tokens[] = {
     { 'B', 0, "bgeu", 5 , 0},
     { 'j', 0, "jsr",  0 , 0},
     { 'k', 0, "ret",  0 , 0},
+    { 'f', 0, "flush",  0 , 0},
 
     { 'S', 0, "stb", 0 , 0},
     { 'S', 0, "sth", 1 , 0},
@@ -178,6 +179,8 @@ static struct Token predefined_tokens[] = {
     {'!', 0, "!timer",        0xC, 0},
     {'!', 0, "!mpu_cmd",      0xD, 0},
     {'!', 0, "!mpu_data",     0xE, 0},
+    {'!', 0, "!icache",       0xF, 0},
+    {'!', 0, "!iscratch",     0x10, 0},
 
     { 'd', 0, "dcb",  0 , 0},
     { 'd', 0, "dch",  1 , 0},

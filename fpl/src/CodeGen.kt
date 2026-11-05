@@ -18,6 +18,7 @@ fun TctExpr.codeGenRvalue() : Reg {
                 is ClassValue -> currentFunc.addLea(value)
                 is FunctionValue -> currentFunc.addLea(value)
                 is LongValue -> currentFunc.addLdImm64(value.value)
+                is StructValue -> currentFunc.addLea(value)
             }
         }
 
@@ -316,7 +317,7 @@ fun TctExpr.codeGenRvalue() : Reg {
 
         is TctAbortExpr -> {
             val codeReg = abortCode.codeGenRvalue()
-            currentFunc.addCall(Stdlib.abort, listOf(codeReg))
+            currentFunc.addCall(Stdlib.abort, listOf(codeReg, cpuRegs[30]))  // Pass return address as second argument for better error messages
             zeroReg
         }
 
@@ -708,6 +709,12 @@ fun genCall(func:Function, thisArg:Reg?, args: List<Reg>, destReg:Reg?) : Reg {
 // ======================================================================
 
 fun TctStmt.codeGenStmt() {
+    if (genDebug && this !is TctFile && this !is TctTop && this !is TctFunctionDefStmt && this !is TctEmptyStmt
+        && location !== nullLocation) {
+        val last = currentFunc.prog.lastOrNull()
+        if (!(last is InstrLineNo && last.fileName == location.filename && last.lineNo == location.firstLine))
+            currentFunc.addLineInfo(location.filename, location.firstLine)
+    }
     when (this) {
         is TctFile -> {
             for(stmt in body)
@@ -729,7 +736,12 @@ fun TctStmt.codeGenStmt() {
                 stmt.codeGenStmt()
             // Finish the function and restore the old one
             currentFunc.addLabel(currentFunc.endLabel)
-            currentFunc.addInstr(InstrEnd(currentFunc.returnRegister))
+            if (currentFunc.returnType is TypeStruct)
+                // Struct returns are handled by having the caller allocate memory and pass a pointer to it
+                // So we don't need to return anything - just jump back to the caller
+                currentFunc.addInstr(InstrEnd(zeroReg))
+            else
+                currentFunc.addInstr(InstrEnd(currentFunc.returnRegister))
             currentFunc = oldFunc
         }
 
@@ -1049,6 +1061,23 @@ fun TctStmt.codeGenStmt() {
 //                          Struct Expressions
 // ======================================================================
 
+private fun TctIndexExpr.codeGenIndexAddress() : Reg {
+    // Generate the address of an indexed element
+    val arrayReg = array.codeGenRvalue()
+    val indexReg = index.codeGenRvalue()
+    val size = type.getSize()
+    val bounds = if (array.type is TypeInlineArray)
+        currentFunc.addLdImm(array.type.size)
+    else if (array.type is TypePointer)
+        currentFunc.addLdImm(0x7FFFFFFF) // Arbitrary large value - we can't do bounds checking on pointers
+    else
+        currentFunc.addLoad(arrayReg, lengthSymbol)
+    val dummy = currentFunc.addIndex(1, indexReg, bounds)   // Check bounds
+    val scaled = currentFunc.addAlu(BinOp.MUL_I, dummy, size)
+    return currentFunc.addAlu(BinOp.ADD_I, arrayReg, scaled)
+}
+
+
 fun TctExpr.codeGenAggregateRvalue(dest:Reg) {
     // Evaluate an aggregate expression placing the result at address 'dest'
     when(this) {
@@ -1074,18 +1103,8 @@ fun TctExpr.codeGenAggregateRvalue(dest:Reg) {
 
         is TctIndexExpr -> {
             require(type is TypeStruct)
-            val arrayReg = array.codeGenRvalue()
-            val indexReg = index.codeGenRvalue()
+            val srcAddr = codeGenIndexAddress()
             val size = type.getSize()
-            val bounds = if (array.type is TypeInlineArray)
-                currentFunc.addLdImm(array.type.size)
-            else if (array.type is TypePointer)
-                currentFunc.addLdImm(0x7FFFFFFF) // Arbitrary large value - we can't do bounds checking on pointers
-            else
-                currentFunc.addLoad(arrayReg, lengthSymbol)
-            val dummy = currentFunc.addIndex(1, indexReg, bounds)   // Check bounds
-            val scaled = currentFunc.addAlu(BinOp.MUL_I, dummy, size)
-            val srcAddr = currentFunc.addAlu(BinOp.ADD_I, arrayReg, scaled)
             genMemCopy(dest, srcAddr, size)
         }
 
@@ -1096,6 +1115,19 @@ fun TctExpr.codeGenAggregateRvalue(dest:Reg) {
                 Log.error(location, "Cannot access member '${member.name}' of type '${objectExpr.type}'")
             val srcAddr = currentFunc.addAlu(BinOp.ADD_I, objectReg, member.offset)
             genMemCopy(dest, srcAddr, size)
+        }
+
+        is TctVariable -> {
+            require(type is TypeStruct)
+            val srcReg = currentFunc.getReg(sym)
+            genMemCopy(dest, srcReg, type.getSize())
+        }
+
+        is TctConstant -> {
+            require(type is TypeStruct)
+            require(value is StructValue)
+            val srcAddr = currentFunc.addLea(value)
+            genMemCopy(dest, srcAddr, type.getSize())
         }
 
         else -> error("$location Cannot use expression of type ${this.javaClass} '${this.type}' as an aggregate")
@@ -1110,18 +1142,7 @@ fun TctExpr.codeGenAggregateLvalue() : Reg {
 
         is TctIndexExpr -> {
             require(type is TypeStruct)
-            val arrayReg = array.codeGenRvalue()
-            val indexReg = index.codeGenRvalue()
-            val size = type.getSize()
-            val bounds = if (array.type is TypeInlineArray)
-                currentFunc.addLdImm(array.type.size)
-            else if (array.type is TypePointer)
-                currentFunc.addLdImm(0x7FFFFFFF) // Arbitrary large value - we can't do bounds checking on pointers
-            else
-                currentFunc.addLoad(arrayReg, lengthSymbol)
-            val dummy = currentFunc.addIndex(1, indexReg, bounds)   // Check bounds
-            val scaled = currentFunc.addAlu(BinOp.MUL_I, dummy, size)
-            return currentFunc.addAlu(BinOp.ADD_I, arrayReg, scaled)
+            return codeGenIndexAddress()
         }
 
         is TctMemberExpr -> {

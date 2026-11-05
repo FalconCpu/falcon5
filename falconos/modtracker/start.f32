@@ -103,6 +103,11 @@ ExceptionHandler:
 start:
 ld SP, 0x4000000
 ld $29, 0x200              # Setup global pointer
+ld $1, HWREGS_BASE
+ld $2, 0xCAFEBABE
+stw $2, $1[HWREGS_SEVEN_SEG]
+
+
 jsr /initializeMemorySystem()
 jsr /topLevel
 jsr /main()
@@ -507,7 +512,9 @@ xor $1, 0xFFF
 jmp .forever  # Loop forever
 
 dcw 23
-abortMessage: dcb "Abort called with code "
+abortMessage:
+dcb "Abort called with code "
 
 dcw 4
-abortMessage2: dcb " at "
+abortMessage2:
+dcb " at "

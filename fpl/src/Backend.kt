@@ -40,9 +40,9 @@ private fun Function.rebuildIndex() {
 
 
 fun Instr.changeToNop() {
-    if (currentFunction.prog[index] is InstrNop) return
     if (debug)
         println("Changing instruction at $index: '$this' to NOP")
+    if (currentFunction.prog[index] is InstrNop) return
     currentFunction.prog[index] = InstrNop()
     changesMade = true
 }
@@ -50,6 +50,7 @@ fun Instr.changeToNop() {
 fun Instr.replace(newInstr: Instr) {
     if (debug)
         println("Replacing instruction at $index: '$this' with '$newInstr'")
+    newInstr.index = index
     currentFunction.prog[index] = newInstr
     changesMade = true
 }
@@ -133,7 +134,7 @@ private fun inlineFuncCall(callSite:Instr) : List<Instr> {
             is InstrIndex -> ret += InstrIndex(instr.size, regMap.inlineMap(instr.dest), regMap.inlineMap(instr.src), instr.bounds)
             is InstrJump -> ret += InstrJump(labelMap.inlineMap(instr.label))
             is InstrLea -> ret += InstrLea(regMap.inlineMap(instr.dest), instr.src)
-            is InstrLineNo -> error("LineNumbers should not be present at inlining")
+            is InstrLineNo -> {}   // callee line info is dropped when inlined
             is InstrLoad -> ret += InstrLoad(instr.size, regMap.inlineMap(instr.dest), regMap.inlineMap(instr.addr), instr.offset)
             is InstrLoadField -> ret += InstrLoadField(instr.size, regMap.inlineMap(instr.dest), regMap.inlineMap(instr.addr), instr.offset, instr.offset2)
             is InstrMovLit -> ret += InstrMovLit(regMap.inlineMap(instr.dest), instr.lit)
@@ -227,12 +228,14 @@ private fun expandCallInstr(callInstr: Instr, newBody:MutableList<Instr>) {
         is InstrCall -> callInstr.args
         is InstrVCall -> callInstr.args
         is InstrIndCall -> callInstr.args
+        is InstrSyscall -> callInstr.args
         else -> error("Got ${callInstr.javaClass} when expected InstrCall")
     }
     val retReg = when (callInstr) {
         is InstrCall -> callInstr.dest
         is InstrVCall -> callInstr.dest
         is InstrIndCall -> callInstr.dest
+        is InstrSyscall -> callInstr.dest
         else -> error("Got ${callInstr.javaClass} when expected InstrCall")
     }
 
@@ -249,6 +252,7 @@ private fun expandCallInstr(callInstr: Instr, newBody:MutableList<Instr>) {
         is InstrCall -> InstrCall(callInstr.func, zeroReg, emptyList())
         is InstrVCall -> InstrVCall(callInstr.func, zeroReg, emptyList())
         is InstrIndCall -> InstrIndCall(callInstr.func, zeroReg, emptyList(), callInstr.retType)
+        is InstrSyscall -> InstrSyscall(callInstr.num, zeroReg, emptyList())
         else -> error("Got ${callInstr.javaClass} when expected Instr Call")
     }
     index = 8
@@ -287,6 +291,7 @@ private fun Function.lowerFunctionCalls() {
             is InstrCall -> expandCallInstr(instr, newBody)
             is InstrVCall -> expandCallInstr(instr, newBody)
             is InstrIndCall -> expandCallInstr(instr, newBody)
+            is InstrSyscall -> expandCallInstr(instr, newBody)
             else -> newBody += instr
         }
 
@@ -425,12 +430,14 @@ fun Instr.peephole() {
                     return replace(InstrStore(size, src, addrReg, newOffset))
             }
             // Look for a nearby load that fetches the same address as this store
-            for(i in 0..8) {
+            for(i in 1..8) {
                 val x =currentFunction.prog[index+ i]
                 if (x is InstrJump || x is InstrBranch || x is InstrLabel || x is InstrCall || x is InstrVCall || x is InstrIndCall || x is InstrEnd)
                     break
                 if (x is InstrLoad && x.size == this.size && x.addr == this.addr && x.offset == this.offset)
                     x.replace(InstrMov(x.dest, this.src))
+                else if (x.getDestReg()==this.src)
+                    break
             }
         }
 
@@ -443,12 +450,14 @@ fun Instr.peephole() {
                     return replace(InstrStore(size, src, addrReg, newOffset))
             }
             // Look for a nearby load that fetches the same address as this store
-            for(i in 0..8) {
+            for(i in 1..8) {
                 val x =currentFunction.prog[index+ i]
                 if (x is InstrJump || x is InstrBranch || x is InstrLabel || x is InstrCall || x is InstrVCall || x is InstrIndCall || x is InstrEnd)
                     break
                 if (x is InstrLoadField && x.size == this.size && x.addr == this.addr && x.offset == this.offset)
                     x.replace(InstrMov(x.dest, this.src))
+                else if (x.getDestReg()==this.src)
+                    break
             }
         }
 
@@ -511,6 +520,12 @@ private fun BinOp.invertBranch() : BinOp = when(this) {
 
 // Run the peephole optimization pass - return true if any changes were made
 private fun runPeephole() {
+    if (debug) {
+        println("\n\nRunning peephole")
+        for (instr in currentFunction.prog)
+            println(instr)
+    }
+
     unreachable = false
     do {
         changesMade = false

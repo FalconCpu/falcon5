@@ -210,5 +210,40 @@ class CodeGenTest {
         runTest(prog, expected)
     }
 
+    @Test
+    fun structReturnTest() {
+        val prog = """
+            struct Point(x: Int, y: Int)
+            
+            fun createPoint(x: Int, y: Int) -> Point
+                return Point(x, y)
+                
+            fun main()
+                var p = createPoint(3, 4)
+        """.trimIndent()
+
+        val expected = """
+            Function topLevel:
+            END 0
+            Function createPoint(Int,Int):
+            START
+            ST4 x, t2[x]
+            ST4 y, t2[y]
+            JMP L0
+            L0:
+            END 0
+            Function main():
+            START
+            ADD_I t1, SP, 0
+            MOV t2, 3
+            MOV t3, 4
+            CALL createPoint(Int,Int), t4, [t2, t3, t1]
+            L0:
+            END u0
+
+        """.trimIndent()
+
+        runTest(prog, expected)
+    }
 
 }

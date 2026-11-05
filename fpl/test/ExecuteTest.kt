@@ -1250,8 +1250,8 @@ class ExecuteTest {
             2
             3
             4
-            7-Segment = 001234
-            Abort called with code 00001234 at FFFF036C
+            7SEG=001234
+            Abort called with code 00001234 at FFFF0370
         """.trimIndent()
 
         runTest(prog, expected)

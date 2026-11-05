@@ -81,7 +81,7 @@ fun storeOp(size:Int) = when(size) {
     1 -> "stb"
     2 -> "sth"
     4 -> "stw"
-    else -> error("Invalid size")
+    else -> error("Invalid size $size")
 }
 
 private fun Instr.genAssembly() = when(this) {
@@ -112,7 +112,7 @@ private fun Instr.genAssembly() = when(this) {
     is InstrMovLit -> "ld $dest, $lit"
     is InstrLea -> "ld $dest, $src"
     is InstrLoad -> "${loadOp(size)} $dest, $addr[$offset]"
-    is InstrStore -> "${storeOp(size)} $src, $addr[$offset] # store to address with offset $offset"
+    is InstrStore -> "${storeOp(size)} $src, $addr[$offset]"
     is InstrLoadField -> "${loadOp(size)} $dest, $addr[${offset.offset + offset2}]"
     is InstrStoreField -> "${storeOp(size)} $src, $addr[${offset.offset + offset2}] # store to field ${offset.name} ${offset2}"
     is InstrIndex -> "idx$size $dest, $src, $bounds"
@@ -185,6 +185,9 @@ fun genAssembly() : String {
     allFunctions.find{ it.name=="mallocObject(ClassDescriptor)" }?.markUsed()
     allFunctions.find{ it.name=="freeMem(Int)" }?.markUsed()
     allFunctions.find{ it.name=="exceptionHandler(Int,Int,Int)" }?.markUsed()
+    allFunctions.find{ it.name=="handleException(Task,ExceptionCause,Int)" }?.markUsed()
+    allFunctions.find{ it.name=="handleSysCall(Task,SysCallNumber)" }?.markUsed()
+    allFunctions.find{ it.name=="kernelMain()" }?.markUsed()
     ClassValue.allClasses.forEach { cls ->
         cls.klass.virtualFunctions.forEach { func ->
                 func.markUsed()
@@ -198,5 +201,6 @@ fun genAssembly() : String {
         if (func.used)
             func.genAssembly(sb)
     emitAllValues(sb)
+    sb.append("/endOfCodeSegment():\n")
     return sb.toString()
 }

@@ -30,6 +30,16 @@ data class PathContext (
         )
     }
 
+    fun unrefineType(expr:TctExpr) : PathContext {
+        val sym = expr.getSymbol() ?: return this
+        return PathContext(
+            uninitializedVariables,
+            maybeUninitializedVariables,
+            refinedTypes - sym,
+            unreachable
+        )
+    }
+
 
 }
 

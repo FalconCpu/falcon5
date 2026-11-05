@@ -932,7 +932,6 @@ class PathContextTests {
 
         runTest(prog, expected)
     }
-
 }
 
 

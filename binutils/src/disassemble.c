@@ -141,6 +141,8 @@ string cfg_name[] = {
     "!timer",
     "!mpu_cmd",
     "!mpu_data",
+    "!icache",
+    "!iscratch",
 };
 
 string idx_name[] = {
@@ -258,12 +260,53 @@ char *disassemble_line(int op, int pc) {
 //                 disassemble_program
 // ================================================
 
+typedef struct SourceLine {
+    unsigned int addr;
+    char *text;
+    struct SourceLine *next;
+} *SourceLine;
+
+static SourceLine all_source_lines;
+
+void load_listing(string filename) {
+    FILE* file = fopen(filename, "r");
+    if (file == NULL)
+        fatal("Can't open listing file '%s'", filename);
+
+    char line[1000];
+    SourceLine tail = 0;
+    while (fgets(line, sizeof(line), file) != NULL) {
+        if (line[0]=='#')
+            continue;
+        char *text;
+        unsigned int addr = strtoul(line,&text,16);
+        if (text==line)
+            continue;
+        while (*text==' ')
+            text++;
+        size_t n = strlen(text);
+        while (n>0 && (text[n-1]=='\n' || text[n-1]=='\r'))
+            text[--n] = 0;
+        SourceLine sl = my_malloc(sizeof(struct SourceLine));
+        sl->addr = addr;
+        sl->text = _strdup(text);
+        sl->next = 0;
+        if (tail) tail->next = sl; else all_source_lines = sl;
+        tail = sl;
+    }
+    fclose(file);
+}
+
 void disassemble_program(int *program, int len) {
     int pc = 0;
     while (pc < len*4) {
         for(Token t = all_labels; t; t=t->next)
             if (t->value == org + pc)
                 printf("%08x:          %s:\n", t->value, t->text);
+
+        for(SourceLine s = all_source_lines; s; s=s->next)
+            if (s->addr == org + pc)
+                printf("                   # %s\n", s->text);
 
         unsigned int i = program[pc/4];
         printf("%08x: %08x %s\n", org+pc, i, disassemble_line(i, org + pc+4));

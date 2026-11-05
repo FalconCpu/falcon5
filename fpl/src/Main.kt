@@ -1,8 +1,10 @@
 import java.io.FileReader
 import java.io.FileWriter
+import kotlin.system.exitProcess
 
 var debug = false
 var noInline = true
+var genDebug = false
 
 
 //TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
@@ -10,7 +12,7 @@ var noInline = true
 fun main(args: Array<String>) {
     if (args.isEmpty()) {
         println("Usage: program [options] <file1> <file2> ...")
-        println("Options: --stop-at=[PARSE|TYPE_CHECK|CODE_GEN|BACKEND|ASSEMBLY|EXECUTE]")
+        println("Options: --stop-at=[PARSE|TYPE_CHECK|CODE_GEN|BACKEND|ASSEMBLY|EXECUTE] -g (generate debug info + asm.lst)")
         return
     }
 
@@ -30,6 +32,7 @@ fun main(args: Array<String>) {
             }
 
             arg=="-d" -> debug = true
+            arg=="-g" -> genDebug = true
 
             arg.endsWith(".fplprj") -> {
                 try {
@@ -64,6 +67,8 @@ fun main(args: Array<String>) {
 
     val result = compile(lexers, stopAt)
     println(result)
+    if (Log.hasErrors())
+        exitProcess(1)
 }
 
 
@@ -79,19 +84,21 @@ private fun runAssembler(filenames:List<String>, format:String) {
         .redirectError(ProcessBuilder.Redirect.INHERIT)
         .start()
 
+    val output = process.inputStream.bufferedReader().readText()
     val exitCode = process.waitFor()
     if (exitCode != 0)
-        Log.error(nullLocation, process.inputStream.bufferedReader().readText())
+        Log.error(nullLocation, output)
 }
 
 private fun runProgram() : String {
-    val process = ProcessBuilder("f32sim", "-t", "-a" , "asm.hex")
+    val process = ProcessBuilder("f32emu", "--trace", "sim_traace.log", "asm.hex")
         .redirectError(ProcessBuilder.Redirect.INHERIT)
         .start()
+    val output = process.inputStream.bufferedReader().readText().replace("\r\n", "\n")
     val exitCode = process.waitFor()
     if (exitCode != 0)
         Log.error(nullLocation, "Execution failed with exit code $exitCode")
-    return process.inputStream.bufferedReader().readText().replace("\r\n", "\n")
+    return output
 }
 
 
@@ -136,6 +143,8 @@ fun compile(lexers:List<Lexer>, stopAt: StopAt) : String {
 
     runAssembler(assemblyFiles + listOf(asmFileName), "-hex")
     if (Log.hasErrors()) return Log.getMessages()
+    if (genDebug)
+        writeListing()
     if (stopAt == StopAt.BINARY) return "Generated binary file: $executableFileName"
 
     return runProgram()

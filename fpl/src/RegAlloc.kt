@@ -50,6 +50,15 @@ class RegisterAllocator(private val func: Function, private val livemap: LiveMap
                         }
                 }
             }
+
+            // A syscall could potentially clobber $8
+            if (instr is InstrSyscall)
+                for (liveIndex in livemap.live[instr.index + 1].stream()) {
+                    if (liveIndex != 8) {
+                        interfere[8] += liveIndex
+                        interfere[liveIndex] += 8
+                    }
+            }
         }
     }
 

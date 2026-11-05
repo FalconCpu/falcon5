@@ -38,6 +38,8 @@ static int isFloat;
 #define CFG_REG_TIMER        0XC
 #define CFG_REG_MPU_CMD      0XD
 #define CFG_REG_MPU_DATA     0XE
+#define CFG_REG_ICACHE       0XF
+#define CFG_REG_ISCRATCH     0X10
 
 #define CAUSE_INSTRUCTION_ACCESS_FAULT 1
 #define CAUSE_ILLEGAAL_INSTRUCTION     2
@@ -63,6 +65,7 @@ static int ecause;
 static int edata;
 static int estatus;
 static int escratch;
+static int iscratch;
 static int status = STATUS_SUPERVISOR;
 static int evec = 0xFFFF0004;
 static int exception;
@@ -520,6 +523,7 @@ static int read_cfg(int cfg_reg) {
         case CFG_REG_TIMER:    ret = int_timer; break;
         case CFG_REG_MPU_CMD:  ret = 0; break;
         case CFG_REG_MPU_DATA: ret = 0; break;
+        case CFG_REG_ISCRATCH: ret = iscratch; break;
         default: ret = 0;
     }
     return ret;
@@ -565,6 +569,7 @@ static void write_cfg(int cfg_reg, int value) {
         case CFG_REG_TIMER:    int_timer = value; break;
         case CFG_REG_MPU_CMD:  clear_mpu(); break;
         case CFG_REG_MPU_DATA: add_mpu(value); break;
+        case CFG_REG_ISCRATCH: iscratch = value; break;
     }
 }
 

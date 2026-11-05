@@ -69,10 +69,30 @@ class Parser(val lexer: Lexer) {
         }
     }
 
+    private fun parseShortIntLit(tok:Token) : AstShortLiteral {
+        try {
+            val value = if (tok.value.startsWith("0x",ignoreCase = true))
+                Integer.parseInt(tok.value.substring(2, tok.value.length - 1), 16)
+            else
+                Integer.parseInt(tok.value.substring(0, tok.value.length - 1))
+            if (value < Short.MIN_VALUE || value > Short.MAX_VALUE) {
+                Log.error(tok.location, "Short integer literal out of range: '$tok'")
+            }
+            return AstShortLiteral(tok.location, value)
+        } catch(_: NumberFormatException) {
+            Log.error(tok.location, "Malformed long integer literal: '$tok'")
+            return AstShortLiteral(tok.location, 0) // Return 0 as default value
+        }
+    }
+
+
     private fun parseIntLit() : AstExpr {
         val tok = expect(INTLITERAL)
         if (tok.value.endsWith("L", ignoreCase = true))
             return parseLongIntLit(tok)
+        if (tok.value.endsWith("S", ignoreCase = true))
+            return parseShortIntLit(tok)
+
 
         try {
             val value = if (tok.value.startsWith("0x",ignoreCase = true))

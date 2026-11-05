@@ -11,6 +11,7 @@ sealed class Type (val name:String) {
 object TypeUnit   : Type("Unit")
 object TypeBool   : Type("Bool")
 object TypeChar   : Type("Char")
+object TypeShort  : Type("Short")
 object TypeInt    : Type("Int")
 object TypeString : Type("String")
 object TypeReal   : Type("Float")
@@ -230,10 +231,14 @@ fun TctExpr.checkType(expectedType:Type) : TctExpr {
     // Handle wrapping a value into an errable type
     if (expectedType is TypeErrable && this.type==errorEnum)
         return TctMakeErrableExpr(location, this, 1, expectedType)
-    if (expectedType is TypeErrable && this.type==expectedType.okType)
+    if (expectedType is TypeErrable && expectedType.okType.isSuperClassOf(this.type))
         return TctMakeErrableExpr(location, this, 0, expectedType)
+    if (expectedType is TypeErrable && this.type is TypeErrable && expectedType.okType.isSuperClassOf(this.type.okType))
+        return this
     if (this.type==TypeInt && expectedType==TypeChar && this is TctConstant && this.value is IntValue && this.value.value in -128..127)
         return TctConstant(location, IntValue(this.value.value, TypeChar))
+    if (this.type==TypeInt && expectedType==TypeShort && this is TctConstant && this.value is IntValue && this.value.value in -32768..32767)
+        return TctConstant(location, IntValue(this.value.value, TypeShort))
 
     if (!type.isAssignableTo(expectedType))
         return TctErrorExpr(location, "Type mismatch got '$type' when expecting '$expectedType'")
@@ -285,6 +290,7 @@ fun Type.getSize(): Int = when (this) {
     TypeChar -> 1
     TypeUnit, TypeBool -> 4
     TypeInt, TypeReal -> 4
+    TypeShort -> 2
     TypeString -> 4
     is TypeArray -> 4
     is TypeRange -> 4
@@ -355,6 +361,7 @@ fun Type.mapType(typeMap: Map<TypeGenericParameter, Type>): Type {
         TypeReal,
         TypeString,
         TypeLong,
+        TypeShort,
         is TypeStruct,
         TypeUnit -> this
         is TypeInlineArray -> TypeInlineArray.create(elementType.mapType(typeMap), size)

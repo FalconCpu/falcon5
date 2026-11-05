@@ -53,6 +53,7 @@ class ClassDescriptor          # An instance of this class is created by the com
 var freeList : FreeMemBlock?         # linked list of free blocks sorted by size
 
 fun initializeMemorySystem()
+    kprintf("Initializing memory system\n")
     freeList = unsafe(HEAP_START as FreeMemBlock)
     freeList.size = HEAP_END - HEAP_START
     freeList.next = null
