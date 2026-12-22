@@ -41,7 +41,7 @@ fun main(args: Array<String>) {
                         .filter { it.isNotEmpty() && !it.startsWith("#") }
                     filenames.addAll(prjFiles)
                 } catch (e: Exception) {
-                    Log.error(nullLocation, "Failed to read project file: ${e.message}")
+                    println("Failed to read project file: ${e.message}")
                     return
                 }
             }
@@ -55,9 +55,11 @@ fun main(args: Array<String>) {
         return
     }
 
+
+
     val lexers = try {filenames.filter{it.endsWith(".fpl") }.map { Lexer(FileReader(it), it) }}
     catch (e:Exception) {
-        Log.error(nullLocation, "Failed to open input file: ${e.message}")
+        println("Failed to open input file: ${e.message}")
         return
     }
 
@@ -103,6 +105,7 @@ private fun runProgram() : String {
 
 
 fun compile(lexers:List<Lexer>, stopAt: StopAt) : String {
+    println("Starting compilation...")
     Log.clear()
     allFunctions.clear()
     allSymbols.clear()
@@ -111,6 +114,7 @@ fun compile(lexers:List<Lexer>, stopAt: StopAt) : String {
     errorEnum = null
     allAccessSymbols.clear()
 
+    println("Compiling project with ${lexers.size} source files...")
     // Run the parsing
     val astTop = Parser.parseAll(lexers)
     if (Log.hasErrors()) return Log.getMessages()

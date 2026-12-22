@@ -290,9 +290,11 @@ private fun AstExpr.typeCheckExpr(scope: AstBlock, isLvalue:Boolean=false) : Tct
                     Log.error(location, "Function should return an expression of type '${enclosingFunc.returnType}'")
                 null
             } else {
+//                println("RETURN: ${enclosingFunc.name} returning ${enclosingFunc.returnType} $tctExpr")
                 tctExpr.checkType(enclosingFunc.returnType)
             }
             pathContext = unreachablePathContext
+//            println("RETURN:: ${enclosingFunc.name} returning $ret")
             TctReturnExpr(location, ret)
         }
 
@@ -910,7 +912,7 @@ fun splitOffVarargs(args: List<TctExpr>, func:FunctionInstance) : List<TctExpr> 
     val countNormalParams = func.parameters.size-1
     val normalArgs = args.take(countNormalParams)
     val varargArgs = args.drop(countNormalParams)
-    return normalArgs + TctVarargExpr(nullLocation, varargArgs, func.parameters.last().type)
+    return normalArgs + TctVarargExpr(varargArgs.firstOrNull()?.location ?: nullLocation, varargArgs, func.parameters.last().type)
 }
 
 fun FunctionSymbol.resolveOverload(location:Location, args: List<TctExpr>) : FunctionInstance? {

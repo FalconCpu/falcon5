@@ -198,8 +198,11 @@ fun genAssembly() : String {
     genAssemblyHeader(sb)
 
     for(func in allFunctions)
-        if (func.used)
+        if (func.used) {
+            if (debug)
+                println("Gen assembly for ${func.name}\n")
             func.genAssembly(sb)
+        }
     emitAllValues(sb)
     sb.append("/endOfCodeSegment():\n")
     return sb.toString()

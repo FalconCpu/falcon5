@@ -299,6 +299,8 @@ fun TctExpr.codeGenRvalue() : Reg {
             currentFunc.addStore(sizeReg, ret, lengthSymbol)
             for(i in exprs.indices) {
                 val v = exprs[i].codeGenRvalue()
+                if (v is CompoundReg)
+                    Log.error(exprs[i].location, "Tuple, Long or Errable types are not supported in vararg expressions")
                 currentFunc.addStore(4, v, ret, i*4)
             }
             ret
@@ -360,7 +362,18 @@ fun TctExpr.codeGenRvalue() : Reg {
         }
 
         is TctRealCompareExpr -> {
-            TODO()
+            val lhsReg = lhs.codeGenRvalue()
+            val rhsReg = rhs.codeGenRvalue()
+            val cmp = currentFunc.addFpu(FpuOp.CMP_F, lhsReg, rhsReg)
+            when(op) {
+                BinOp.EQ_I -> currentFunc.addAlu(BinOp.LTU_I, zeroReg, cmp)
+                BinOp.NE_I -> cmp
+                BinOp.LT_I -> currentFunc.addAlu(BinOp.LT_I, cmp, zeroReg)
+                BinOp.GT_I -> currentFunc.addAlu(BinOp.GT_I, cmp, zeroReg)
+                BinOp.LE_I -> currentFunc.addAlu(BinOp.LE_I, cmp, zeroReg)
+                BinOp.GE_I -> currentFunc.addAlu(BinOp.GE_I, cmp, zeroReg)
+                else -> TODO() // Log.error(location, "Invalid real comparison operator '$op'")
+            }
         }
 
         is TctMakeStructExpr -> {
@@ -1085,8 +1098,13 @@ fun TctExpr.codeGenAggregateRvalue(dest:Reg) {
             val structType = this.type as TypeStruct
             for(index in fieldValues.indices) {
                 val field = structType.fields[index]
-                val value = fieldValues[index].codeGenRvalue()
-                currentFunc.addStore(value, dest, field)
+                if (field.type.isAggregate()) {
+                    val addr = currentFunc.addAlu(BinOp.ADD_I, dest, field.offset)
+                    fieldValues[index].codeGenAggregateRvalue(addr)
+                } else {
+                    val value = fieldValues[index].codeGenRvalue()
+                    currentFunc.addStore(value, dest, field)
+                }
             }
         }
 
@@ -1118,7 +1136,7 @@ fun TctExpr.codeGenAggregateRvalue(dest:Reg) {
         }
 
         is TctVariable -> {
-            require(type is TypeStruct)
+            require(type.isAggregate())
             val srcReg = currentFunc.getReg(sym)
             genMemCopy(dest, srcReg, type.getSize())
         }

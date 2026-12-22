@@ -20,7 +20,7 @@ class LiveMap(private val func: Function) {
             // Do a sanity check here to make sure no UnionRegs are being used
             for(reg in reads)
                 if (reg is CompoundReg)
-                    error("Internal error: Union register ${reg.name} used in instruction $instr")
+                    error("Internal error: Function $func Union register ${reg.name} used in instruction $instr")
 
             for(reg in reads)
                 live[instr.index][reg.index]=true

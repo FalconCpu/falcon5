@@ -65,6 +65,7 @@ void output_result(string filename, int format);
 // ----------------------------------------------------
 
 void load_labels(string filename);
+void load_listing(string filename);
 string find_label(int addr);
 char *disassemble_line(int op, int pc);
 void disassemble_program(int *program, int len);

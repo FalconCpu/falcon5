@@ -228,13 +228,19 @@ fun Type.isAssignableTo(other: Type): Boolean {
 }
 
 fun TctExpr.checkType(expectedType:Type) : TctExpr {
+//    println("CHECK TYPE: $this : ${this.type} against expected $expectedType")
     // Handle wrapping a value into an errable type
-    if (expectedType is TypeErrable && this.type==errorEnum)
-        return TctMakeErrableExpr(location, this, 1, expectedType)
-    if (expectedType is TypeErrable && expectedType.okType.isSuperClassOf(this.type))
-        return TctMakeErrableExpr(location, this, 0, expectedType)
-    if (expectedType is TypeErrable && this.type is TypeErrable && expectedType.okType.isSuperClassOf(this.type.okType))
-        return this
+    if (expectedType is TypeErrable) {
+        if (this.type == errorEnum)
+            return TctMakeErrableExpr(location, this, 1, expectedType)
+        else if (this.type is TypeErrable && expectedType.okType.isSuperClassOf(this.type.okType))
+            return this
+        else {
+            val subex = this.checkType(expectedType.okType)
+            return TctMakeErrableExpr(location, this, 0, expectedType)
+        }
+    }
+
     if (this.type==TypeInt && expectedType==TypeChar && this is TctConstant && this.value is IntValue && this.value.value in -128..127)
         return TctConstant(location, IntValue(this.value.value, TypeChar))
     if (this.type==TypeInt && expectedType==TypeShort && this is TctConstant && this.value is IntValue && this.value.value in -32768..32767)
@@ -316,6 +322,7 @@ fun Type.isAggregate() : Boolean = when(this) {
     is TypeTuple -> true
     is TypeErrable -> true
     is TypeStruct -> true
+    is TypeInlineArray -> true
     is TypeLong -> false
     else -> false
 }

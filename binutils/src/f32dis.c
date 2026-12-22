@@ -24,17 +24,27 @@ static void load_program(string filename) {
 
 
 int main(int argc, char** argv) {
-    string filename;
+    string filename = 0;
+    string listing = 0;
 
-    if (argc < 2) {
-        printf("Usage: %s <filename>\n", argv[0]);
+    for(int i=1; i<argc; i++) {
+        if (!strcmp(argv[i], "-l"))
+            listing = (i+1 < argc) ? argv[++i] : "asm.lst";
+        else if (argv[i][0]=='-')
+            fatal("unknown option '%s'", argv[i]);
+        else
+            filename = argv[i];
+    }
+
+    if (filename == 0) {
+        printf("Usage: %s [-l <listing file>] <filename>\n", argv[0]);
         return 1;
-    } else {
-        filename = argv[1];
     }
     
     load_program(filename);
     load_labels("asm.labels");
+    if (listing)
+        load_listing(listing);
     disassemble_program(program, program_size);
 
     return 0;

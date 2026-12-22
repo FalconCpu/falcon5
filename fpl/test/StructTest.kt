@@ -330,5 +330,37 @@ class StructTest {
         runTest(prog, expected)
     }
 
+    @Test
+    fun structReturnInline() {
+        val prog = """
+            extern fun print(x:String)
+            
+            struct Matrix(
+                m : InlineArray<Float>(16) )
+             
+            fun makeMatrix() -> Matrix
+                val r = InlineArray<Float>(16)
+                for i in 0..15
+                    r[i] = i as Float
+                return Matrix(r)
+            end
+                                    
+            fun main()
+                val a = makeMatrix()    
+                for i in 0..15
+                    print(a.m[i])
+                    print(" ")
+                end
+
+        """.trimIndent()
+
+        val expected = """
+            0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+        """.trimIndent()
+
+        runTest(prog, expected)
+    }
+
+
 
 }
